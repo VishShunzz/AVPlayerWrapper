@@ -1,0 +1,1 @@
+enum PlaybackMode { case ottVOD, ottLive, reel }

@@ -10,9 +10,22 @@
 		1855D86E2EA182510079F6D6 /* AVPlayerWrapper.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AVPlayerWrapper.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		188872782EA82D430005CBE6 /* Exceptions for "AVPlayerWrapper" folder in "AVPlayerWrapper" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 1855D86D2EA182510079F6D6 /* AVPlayerWrapper */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		1855D8702EA182510079F6D6 /* AVPlayerWrapper */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				188872782EA82D430005CBE6 /* Exceptions for "AVPlayerWrapper" folder in "AVPlayerWrapper" target */,
+			);
 			path = AVPlayerWrapper;
 			sourceTree = "<group>";
 		};
@@ -85,7 +98,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 1855D8692EA182510079F6D6 /* Build configuration list for PBXProject "AVPlayerWrapper" */;
+			buildConfigurationList = 1855D8692EA182510079F6D6 /* Build configuration list for PBXProject "\" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -253,6 +266,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AVPlayerWrapper/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -284,6 +298,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AVPlayerWrapper/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -309,7 +324,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		1855D8692EA182510079F6D6 /* Build configuration list for PBXProject "AVPlayerWrapper" */ = {
+		1855D8692EA182510079F6D6 /* Build configuration list for PBXProject "\" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				1855D8772EA182530079F6D6 /* Debug */,
