@@ -12,6 +12,6 @@ struct VideoModel: Identifiable {
     let id = UUID()
     let title: String
     let description: String
-    let videoURL: String // Placeholder for a real video URL
-    let color: Color // Used as a visual stand-in for the video
+    let videoURL: String
+    let color: Color 
 }

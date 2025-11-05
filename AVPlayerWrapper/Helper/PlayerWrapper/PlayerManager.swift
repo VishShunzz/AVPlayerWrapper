@@ -16,23 +16,19 @@ final class PlayerManager: NSObject, ObservableObject {
     @Published public private(set) var currentTime: CMTime = .zero
     @Published public private(set) var duration: CMTime = .zero
     @Published public private(set) var thumbnail: UIImage?
-    @Published public var currentIndex: Int = 0
+    @Published public private(set) var currentIndex: Int = 0
     @Published public private(set) var mode: PlaybackMode
     @Published public private(set) var isPipActive: Bool = false
     @Published public private(set) var isPipPossible: Bool = AVPictureInPictureController.isPictureInPictureSupported()
         
-    
     // dependencies (inject)
     private let preloader: AssetPreloaderProtocol
-    private let thumbnailManager: ThumbnailManagerProtocol
-    private let subtitleManager: SubtitleManagerProtocol
     private let analytics: AnalyticsServiceProtocol
     private let playerFactory: (Int) -> PlayerServiceProtocol
     
     // internal
     private var pipController: AVPictureInPictureController?
     private var urls: [URL] = []
-    private var thumbs: [URL?] = []
     private var timeObservers: [Int: (player: AVPlayer, token: Any)] = [:]
     private var playerPool: [Int: PlayerServiceProtocol] = [:]
     private var timeObserverTokens: [Int: Any] = [:]
@@ -52,20 +48,14 @@ final class PlayerManager: NSObject, ObservableObject {
     
     public init(mode: PlaybackMode,
                 urls: [URL] = [],
-                thumbs: [URL?] = [],
                 config: Config = .init(),
                 preloader: AssetPreloaderProtocol = AssetPreloader(),
-                thumbnailManager: ThumbnailManagerProtocol = ThumbnailManager(),
-                subtitleManager: SubtitleManagerProtocol = SubtitleManager(),
                 analytics: AnalyticsServiceProtocol = AnalyticsService(),
                 playerFactory: @escaping (Int) -> PlayerServiceProtocol = { _ in AVPlayerService() }) {
         self.mode = mode
         self.urls = urls
-        self.thumbs = thumbs
         self.config = config
         self.preloader = preloader
-        self.thumbnailManager = thumbnailManager
-        self.subtitleManager = subtitleManager
         self.analytics = analytics
         self.playerFactory = playerFactory
         super.init()
@@ -83,10 +73,9 @@ final class PlayerManager: NSObject, ObservableObject {
         cleanup()
     }
     
-    func load(url: URL, thumbnailURL: URL? = nil, as mode: PlaybackMode = .ottVOD) {
+    func load(url: URL, as mode: PlaybackMode = .ottVOD) {
         self.mode = mode
         self.urls = [url]
-        self.thumbs = [thumbnailURL]
         cleanup()
         if mode == .reel {
             preloadAround(index: 0)
@@ -96,16 +85,31 @@ final class PlayerManager: NSObject, ObservableObject {
         }
     }
     
-    func load(urls: [URL], thumbnails: [URL?] = [], as mode: PlaybackMode = .reel) {
+    func load(urls: [URL], as mode: PlaybackMode = .reel) {
         self.mode = mode
         self.urls = urls
-        self.thumbs = thumbnails
         cleanup()
         if mode == .reel {
             preloadAround(index: 0)
             setCurrentPlayer(for: 0)
         } else {
             loadSingle(index: 0)
+        }
+    }
+    
+    public func updateURLs(_ newURLs: [URL]) {
+        let isInitialLoad = self.urls.isEmpty
+        self.urls = newURLs
+        
+        if isInitialLoad && !newURLs.isEmpty {
+            preloadAround(index: 0)
+            setCurrentPlayer(for: 0)
+        }
+        
+        // When new URLs are appended, ensure the pool/cache reflects the change.
+        if !isInitialLoad && !newURLs.isEmpty {
+            preloadAround(index: currentIndex)
+            cleanupPool(around: currentIndex)
         }
     }
     
@@ -137,26 +141,10 @@ final class PlayerManager: NSObject, ObservableObject {
         analytics.events.send(.speedChanged(rate: rate))
     }
     
-    // Subtitle helpers
-    public func availableSubtitleLanguages() -> [String] {
-        return subtitleManager.availableLanguages.value
-    }
-    public func selectSubtitle(language: String?) {
-        subtitleManager.selectSubtitle(language: language)
-        analytics.events.send(.subtitleChanged(language: language))
-    }
-    public func disableSubtitles() {
-        subtitleManager.disableSubtitles()
-        analytics.events.send(.subtitleChanged(language: nil))
-    }
-    
     private func loadSingle(index: Int) {
         guard index >= 0, index < urls.count else { return }
         let urlToUse = maybeLLHLS(url: urls[index])
-        // thumbnail
-        if index < thumbs.count, let thumbURL = thumbs[index] ?? nil {
-            loadThumbnail(from: thumbURL)
-        }
+
         preloader.preloadAsset(url: urlToUse)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] completion in
@@ -174,12 +162,12 @@ final class PlayerManager: NSObject, ObservableObject {
                 svc.automaticallyWaitsToMinimizeStalling = true
                 self.playerPool[index] = svc
                 self.currentPlayer = svc.player
-                self.subtitleManager.loadSubtitles(for: item)
                 self.attachItemObservers(for: index, item: item)
                 self.attachTimeObserverIfNeeded(for: index)
                 self.play()
             }.store(in: &cancellables)
     }
+    
     private func maybeLLHLS(url: URL) -> URL {
         guard config.useLLHLSParam else { return url }
         if var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
@@ -208,7 +196,6 @@ final class PlayerManager: NSObject, ObservableObject {
             switch status {
             case .readyToPlay:
                 self.analytics.events.send(.readyToPlay(index: self.mode == .reel ? index : nil))
-                self.subtitleManager.loadSubtitles(for: item)
             case .failed:
                 if let err = item.error { self.analytics.events.send(.error(err, index: self.mode == .reel ? index : nil)) }
             default: break
@@ -241,21 +228,6 @@ final class PlayerManager: NSObject, ObservableObject {
         timeObservers[index] = (player, token)
     }
     
-    private func loadThumbnail(from url: URL) {
-        thumbnailManager.fetchRemoteThumbnail(url: url)
-            .catch { _ in
-                // fallback to extracting frame from video itself if thumbnail remote fails or not provided
-                guard let firstURL = self.urls.first else {
-                    return Fail<UIImage, Error>(error: URLError(.badURL)).eraseToAnyPublisher()
-                }
-                return self.thumbnailManager.fetchThumbnailFromVideo(url: firstURL, at: 0.5)
-            }
-            .receive(on: DispatchQueue.main)
-            .sink { _ in } receiveValue: { [weak self] img in
-                self?.thumbnail = img
-            }.store(in: &cancellables)
-    }
-    
     private func cleanup() {
         for (i, svc) in playerPool {
             if let obs = timeObservers[i], obs.player === svc.player {
@@ -269,23 +241,7 @@ final class PlayerManager: NSObject, ObservableObject {
         cancellables.removeAll()
         thumbnail = nil
     }
-    
-    public func updateURLs(_ newURLs: [URL]) {
-        let isInitialLoad = self.urls.isEmpty
-        self.urls = newURLs
         
-        if isInitialLoad && !newURLs.isEmpty {
-            preloadAround(index: 0)
-            setCurrentPlayer(for: 0)
-        }
-        
-        // When new URLs are appended, ensure the pool/cache reflects the change.
-        if !isInitialLoad && !newURLs.isEmpty {
-            preloadAround(index: currentIndex)
-            cleanupPool(around: currentIndex)
-        }
-    }
-    
     /// Primary function to handle reel switching: loads, plays, preloads neighbors, and cleans up.
     public func playReel(at index: Int) {
         guard index >= 0, index < urls.count else { return }
@@ -439,16 +395,15 @@ extension PlayerManager: AVPictureInPictureControllerDelegate {
           controller?.delegate = self
           // This setting allows the PIP icon to appear automatically in the player controls
           controller?.canStartPictureInPictureAutomaticallyFromInline = true
-//          controller?.canStartPictureInPictureAutomaticallyFromInline = true
-          
-          self.pipController = controller
-          self.isPipPossible = controller?.isPictureInPicturePossible ?? false
+          DispatchQueue.main.async {
+              self.pipController = controller
+              self.isPipPossible = controller?.isPictureInPicturePossible ?? false
+          }
       }
       
       /// Public function to manually start/stop PIP, typically triggered by a button in the UI.
       public func togglePIP() {
           guard isPipPossible, let controller = pipController else { return }
-          
           if controller.isPictureInPictureActive {
               controller.stopPictureInPicture()
           } else {
@@ -457,7 +412,6 @@ extension PlayerManager: AVPictureInPictureControllerDelegate {
       }
       
       // MARK: - AVPictureInPictureControllerDelegate
-      
       func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
           isPipActive = true
       }

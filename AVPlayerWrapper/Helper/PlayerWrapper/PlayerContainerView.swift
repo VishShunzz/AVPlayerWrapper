@@ -19,89 +19,111 @@ struct PlayerContainerView: UIViewRepresentable {
     @Binding var scale: CGFloat
     @Binding var isPinching: Bool
     
-    func makeUIView(context: Context) -> UIView {
-        let view = PlayerUIView(minScale: minScale, maxScale: maxScale, currentScale: scale, scaleChange: { scale = $0 })
+    func makeUIView(context: Context) -> PlayerUIView {
+        let view = PlayerUIView(minScale: minScale,
+                                maxScale: maxScale,
+                                currentScale: scale,
+                                onWindowReady: { layer in
+            // 🔹 Call preparePIP only when the layer is in the window
+            DispatchQueue.main.async {
+                manager.preparePIP(with: layer)
+            }
+        }) { newScale in
+            scale = newScale
+        }
         view.backgroundColor = .black
         view.player = avPlayer
-        view.player?.play()
-        manager.preparePIP(with: view.playerLayer)
+        DispatchQueue.global(qos: .background).async {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
         return view
     }
     
-    func updateUIView(_ uiView: UIView, context: Context) {
-        (uiView as? PlayerUIView)?.player = avPlayer
-        uiView.layoutSubviews()        
-        if (uiView as? PlayerUIView)?.playerLayer.player !== avPlayer {
-            manager.preparePIP(with: (uiView as? PlayerUIView)?.playerLayer)
+    func updateUIView(_ uiView: PlayerUIView, context: Context) {
+        // Only update player if changed
+        if uiView.player !== avPlayer {
+            uiView.player = avPlayer
+            manager.preparePIP(with: uiView.playerLayer)
         }
+        uiView.layoutSubviews()
     }
     
     static func dismantleUIView(_ uiView: PlayerUIView, coordinator: ()) {
-        uiView.playerLayer.player = nil
+        uiView.player = nil
     }
     
+    
+    // MARK: - Custom UIView for AVPlayer
     final class PlayerUIView: UIView {
+        private let minScale: CGFloat
+        private let maxScale: CGFloat
+        private let scaleChange: (CGFloat) -> Void
+        private let onWindowReady: ((AVPlayerLayer) -> Void)?
+        
+        private(set) var scale: CGFloat = 1.0
+        private(set) var isPinching: Bool = false
+        
+        var videoGravity: AVLayerVideoGravity = .resizeAspect
+        
+        init(minScale: CGFloat, maxScale: CGFloat, currentScale: CGFloat, onWindowReady: ((AVPlayerLayer) -> Void)? = nil, scaleChange: @escaping (CGFloat) -> Void) {
+            self.minScale = minScale
+            self.maxScale = maxScale
+            self.scaleChange = scaleChange
+            self.scale = currentScale
+            self.onWindowReady = onWindowReady
+            super.init(frame: .zero)
+            setupGesture()
+        }
+        
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        
+        private func setupGesture() {
+            let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+            pinchGesture.cancelsTouchesInView = false
+            addGestureRecognizer(pinchGesture)
+        }
+        
+        @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+            switch gesture.state {
+            case .began:
+                isPinching = true
+            case .changed, .ended:
+                scale = min(max(gesture.scale, minScale), maxScale)
+                scaleChange(scale)
+            case .cancelled, .failed:
+                isPinching = false
+                scale = 1.0
+                scaleChange(scale)
+            default: break
+            }
+        }
+        
         override func layoutSubviews() {
             super.layoutSubviews()
             playerLayer.frame = bounds
         }
         
-        let minScale: CGFloat
-        let maxScale: CGFloat
-        var isPinching: Bool = false
-        var scale: CGFloat = 1.0
-        let scaleChange: (CGFloat) -> Void
-        var videoGravity: AVLayerVideoGravity = .resizeAspect
-        
-        init(minScale: CGFloat, maxScale: CGFloat, currentScale: CGFloat, scaleChange: @escaping (CGFloat) -> Void) {
-            self.minScale = minScale
-            self.maxScale = maxScale
-            self.scale = currentScale
-            self.scaleChange = scaleChange
-            super.init(frame: .zero)
-            let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(pinch(gesture:)))
-            pinchGesture.cancelsTouchesInView = false
-            addGestureRecognizer(pinchGesture)
-        }
-        
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-        
-        @objc private func pinch(gesture: UIPinchGestureRecognizer) {
-            switch gesture.state {
-            case .began:
-                isPinching = true
-            case .changed, .ended:
-                if gesture.scale <= minScale {
-                    scale = minScale
-                } else if gesture.scale >= maxScale {
-                    scale = maxScale
-                } else {
-                    scale = gesture.scale
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    print("PlayerUIView attached to window — preparing PIP.")
+                    self.onWindowReady?(self.playerLayer)
                 }
-                scaleChange(scale)
-            case .cancelled, .failed:
-                isPinching = false
-                scale = 1.0
-            default:
-                break
             }
         }
         
-        override static var layerClass: AnyClass {
-            return AVPlayerLayer.self
-        }
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
         
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
         
         var player: AVPlayer? {
-            get {
-                playerLayer.player
-            }
+            get { playerLayer.player }
             set {
-                playerLayer.videoGravity = videoGravity
                 playerLayer.player = newValue
+                playerLayer.videoGravity = videoGravity
             }
         }
     }

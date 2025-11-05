@@ -27,5 +27,5 @@ struct PlaybackModeView: View {
 }
 
 #Preview {
-    ContentView()
+    PlaybackModeView()
 }
