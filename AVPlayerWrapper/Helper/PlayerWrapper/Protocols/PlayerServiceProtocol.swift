@@ -70,12 +70,5 @@ public final class AVPlayerService: PlayerServiceProtocol {
     public func removeTimeObserver(_ token: Any) {
         player?.removeTimeObserver(token)
     }
-    
-//    func removeTimeObserverSafely() {
-//        if let token = timeObserverToken {
-//            player?.removeTimeObserver(token)
-//            timeObserverToken = nil
-//        }
-//    }
 
 }

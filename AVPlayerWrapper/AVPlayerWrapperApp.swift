@@ -11,7 +11,7 @@ import SwiftUI
 struct AVPlayerWrapperApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            PlaybackModeView()
         }
     }
 }

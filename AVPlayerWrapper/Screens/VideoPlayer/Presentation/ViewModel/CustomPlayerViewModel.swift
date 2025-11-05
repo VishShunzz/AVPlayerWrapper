@@ -9,7 +9,6 @@ import Foundation
 import Combine
 import AVFoundation
 
-
 class CustomPlayerViewModel: ObservableObject {
     @Published var mode: PlaybackMode
     @Published var min: CGFloat = 1.0
@@ -17,6 +16,7 @@ class CustomPlayerViewModel: ObservableObject {
     @Published var longPressRunning: Bool = false
     @Published var currentScale: CGFloat = 1.0
     @Published var isPinching: Bool = false
+    @Published var isEditingCurrentTime = false
     @Published var areControlsVisible: Bool = true
     @Published var hideTask: Task<Void, Never>?
     
@@ -35,8 +35,7 @@ class CustomPlayerViewModel: ObservableObject {
         self.mode = mode
     }
     
-    
-    func resetAutoHide(after seconds: Double = 3.0) {
+    func resetAutoHide(after seconds: Double = 1.5) {
         hideTask?.cancel()
         areControlsVisible = true
         hideTask = Task { @MainActor in
@@ -44,7 +43,6 @@ class CustomPlayerViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
             
             areControlsVisible = false
-            
         }
     }
     
